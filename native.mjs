@@ -319,7 +319,8 @@ export const NATIVE_TOOLS = [
   T('notes_append', 'Append text to an Apple Note (or create if missing).', { title: { type: 'string' }, body: { type: 'string' } }, ['title', 'body']),
   T('cli_registry', 'List installed/allowlisted local CLI tools and their availability.', {}, [], true),
   T('cli_run', 'Run an allowlisted read-only/safe local CLI tool.', { cli: { type: 'string' }, args: { type: 'array' }, cwd: { type: 'string' } }, ['cli']),
-  T('fframes_render', 'Render fframes + Bob courseware animation via ~/Tools/fframes-test/res-render.sh.', { form: { type: 'string', enum: ['orbit', 'walk', 'dollyzoom', 'axis', 'lighting', 'transition'] }, res_mode: { type: 'string', enum: ['draft', 'formal'] }, output: { type: 'string' }, timeout_sec: { type: 'integer' } }, ['form']),
+  T('fframes_render', 'Render fframes + Bob courseware animation via ~/Tools/fframes-test/res-render.sh (forms: orbit|walk|dollyzoom|axis|lighting|transition, res_mode: draft|formal).', { form: { type: 'string', enum: ['orbit', 'walk', 'dollyzoom', 'axis', 'lighting', 'transition'] }, res_mode: { type: 'string', enum: ['draft', 'formal'] }, output: { type: 'string' }, timeout_sec: { type: 'integer' } }, ['form']),
+  T('desktop_observe', 'Observe and operate desktop app UI via agent-desktop (snapshot, find, click, set-value, list-windows, notifications) with structured @ref elements.', { action: { type: 'string', enum: ['snapshot', 'find', 'click', 'set-value', 'list-windows', 'notifications'] }, app: { type: 'string' }, ref: { type: 'string' }, role: { type: 'string' }, name: { type: 'string' }, value: { type: 'string' }, max_depth: { type: 'integer' } }, ['action']),
   T('shortcuts_list', 'List macOS Shortcuts via shortcuts list.', {}, [], true),
   T('window_manage', 'Manage macOS app windows via osascript: list, focus, move, resize, tile (left/right/full).', { action: { type: 'string', enum: ['list', 'focus', 'move', 'resize', 'tile'] }, app: { type: 'string' }, x: { type: 'integer' }, y: { type: 'integer' }, width: { type: 'integer' }, height: { type: 'integer' }, side: { type: 'string', enum: ['left', 'right', 'full'] } }, ['action']),
   T('image_convert', 'Convert image format (jpeg/png/webp/heic/tiff/bmp) via macOS sips.', { file: { type: 'string' }, format: { type: 'string' }, out: { type: 'string' } }, ['file', 'format']),
@@ -1071,6 +1072,29 @@ else { target.value = val; JSON.stringify({ ok: true, value_set: val }); }`;
         stdout: r.stdout.slice(0, 4000),
         stderr: r.ok ? undefined : r.stderr.slice(0, 2000),
       };
+    }
+    case 'desktop_observe': {
+      const bin = resolveBin('agent-desktop');
+      if (!existsSync(bin)) return { ok: false, error: 'agent-desktop binary not found' };
+      const act = String(args.action || '');
+      let cliArgs = [];
+      if (act === 'snapshot') {
+        cliArgs = ['snapshot', ...(args.app ? ['--app', String(args.app)] : []), '--max-depth', String(Math.min(Math.max(Number(args.max_depth) || 4, 1), 10))];
+      } else if (act === 'find') {
+        cliArgs = ['find', ...(args.app ? ['--app', String(args.app)] : []), ...(args.role ? ['--role', String(args.role)] : []), ...(args.name ? ['--name', String(args.name)] : [])];
+      } else if (act === 'click') {
+        if (!args.ref) return { ok: false, error: 'ref is required for click' };
+        cliArgs = ['click', String(args.ref)];
+      } else if (act === 'set-value') {
+        if (!args.ref) return { ok: false, error: 'ref is required for set-value' };
+        cliArgs = ['set-value', String(args.ref), String(args.value ?? '')];
+      } else if (act === 'list-windows' || act === 'notifications') {
+        cliArgs = [act];
+      } else {
+        return { ok: false, error: `unsupported desktop_observe action: ${act}` };
+      }
+      const r = await run(bin, cliArgs, HOME, 20);
+      try { return JSON.parse(r.stdout || r.stderr); } catch { return { ok: r.ok, stdout: r.stdout.slice(0, 12000), stderr: r.stderr.slice(0, 2000) }; }
     }
     case 'shortcuts_list': {
       const r = await run('/usr/bin/shortcuts', ['list'], HOME, 15);

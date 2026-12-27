@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // OmniBridge: one integrated MCP for cloud agents without local tools.
 // Self-implemented native tools + feishu_report (chat named per dispatch,
-// never hardcoded) + DSH read-only status tools. No GemBridge dependency.
+// never hardcoded) + project read-only status tools. No GemBridge dependency.
 import { createInterface } from 'node:readline';
 import { createServer } from 'node:http';
 import { NATIVE_TOOLS, NATIVE_NAMES, nativeCall, EXEC_ENV, resolveBin } from './native.mjs';
@@ -11,7 +11,7 @@ import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 
-const VERSION = '2.8.1';
+const VERSION = '2.9.0';
 const STARTED_AT = Date.now();
 let activeRequests = 0;
 let draining = false;
@@ -173,10 +173,10 @@ const LOCAL_TOOLS = [
       additionalProperties: false,
     },
     annotations: { title: 'Feishu Read', readOnlyHint: true, openWorldHint: true } },
-  { name: 'dispatch_registry', description: 'Read the DSH dispatch registry: updatedAt, claim count and claims. Read-only.',
+  { name: 'dispatch_registry', description: 'Read the project dispatch registry: updatedAt, claim count and claims. Read-only.',
     inputSchema: { type: 'object', properties: { path: { type: 'string', description: 'Registry path, default ~/.dsh/dispatch-registry.json' } }, additionalProperties: false },
     annotations: { title: 'Dispatch Registry', readOnlyHint: true } },
-  { name: 'seal_status', description: 'Read the DSH seal ledger: total sealed rows, last rows with SHA. Read-only north-star reading.',
+  { name: 'seal_status', description: 'Read the project seal ledger: total sealed rows, last rows with SHA. Read-only north-star reading.',
     inputSchema: { type: 'object', properties: { path: { type: 'string', description: 'Seal ledger path, default ~/.dsh/seal-batches.jsonl' }, tail: { type: 'number', description: 'Last N rows, default 5.' } }, additionalProperties: false },
     annotations: { title: 'Seal Status', readOnlyHint: true } },
   { name: 'gate_report', description: 'Read the highest-round validation.json under a job rework-rounds directory. Read-only gate verdict.',
