@@ -321,6 +321,7 @@ export const NATIVE_TOOLS = [
   T('cli_run', 'Run an allowlisted read-only/safe local CLI tool.', { cli: { type: 'string' }, args: { type: 'array' }, cwd: { type: 'string' } }, ['cli']),
   T('fframes_render', 'Render fframes + Bob courseware animation via ~/Tools/fframes-test/res-render.sh (forms: orbit|walk|dollyzoom|axis|lighting|transition, res_mode: draft|formal).', { form: { type: 'string', enum: ['orbit', 'walk', 'dollyzoom', 'axis', 'lighting', 'transition'] }, res_mode: { type: 'string', enum: ['draft', 'formal'] }, output: { type: 'string' }, timeout_sec: { type: 'integer' } }, ['form']),
   T('desktop_observe', 'Observe and operate desktop app UI via agent-desktop (snapshot, find, click, set-value, list-windows, notifications) with structured @ref elements.', { action: { type: 'string', enum: ['snapshot', 'find', 'click', 'set-value', 'list-windows', 'notifications'] }, app: { type: 'string' }, ref: { type: 'string' }, role: { type: 'string' }, name: { type: 'string' }, value: { type: 'string' }, max_depth: { type: 'integer' } }, ['action']),
+  T('formbox', 'In-place boxed-form .docx engine (local-office-suite): inspect | fill | replace | audit. Preserves template layout/fonts. Default styles (when omitted, inherits cell template): Template A (FangSong_GB2312 12pt, indent_pt=24, line_pt=18, align=justify). fill spec: [{table, row, col, text|paragraphs, font?, size_pt?, bold?, align?, indent_pt?, line_pt?}].', { action: { type: 'string', enum: ['inspect', 'fill', 'replace', 'audit'] }, file: { type: 'string' }, output: { type: 'string' }, spec: { type: 'array' }, old: { type: 'string' }, new: { type: 'string' } }, ['action', 'file']),
   T('shortcuts_list', 'List macOS Shortcuts via shortcuts list.', {}, [], true),
   T('window_manage', 'Manage macOS app windows via osascript: list, focus, move, resize, tile (left/right/full).', { action: { type: 'string', enum: ['list', 'focus', 'move', 'resize', 'tile'] }, app: { type: 'string' }, x: { type: 'integer' }, y: { type: 'integer' }, width: { type: 'integer' }, height: { type: 'integer' }, side: { type: 'string', enum: ['left', 'right', 'full'] } }, ['action']),
   T('image_convert', 'Convert image format (jpeg/png/webp/heic/tiff/bmp) via macOS sips.', { file: { type: 'string' }, format: { type: 'string' }, out: { type: 'string' } }, ['file', 'format']),
@@ -1095,6 +1096,51 @@ else { target.value = val; JSON.stringify({ ok: true, value_set: val }); }`;
       }
       const r = await run(bin, cliArgs, HOME, 20);
       try { return JSON.parse(r.stdout || r.stderr); } catch { return { ok: r.ok, stdout: r.stdout.slice(0, 12000), stderr: r.stderr.slice(0, 2000) }; }
+    }
+    case 'formbox': {
+      const script = join(HOME, '.agents', 'skills', 'local-office-suite', 'scripts', 'formbox.py');
+      if (!existsSync(script)) return { ok: false, error: 'formbox.py not found under ~/.agents/skills/local-office-suite/scripts/' };
+      const act = String(args.action || '');
+      const absFile = jail(args.file);
+      if (!existsSync(absFile)) return { ok: false, error: `file not found: ${args.file}` };
+      const pyBin = ['/usr/local/bin/python3', '/opt/homebrew/bin/python3', resolveBin('python3')].find((p) => existsSync(p)) || 'python3';
+      if (act === 'inspect') {
+        const r = await run(pyBin, [script, 'inspect', absFile], dirname(absFile), 30);
+        try { return { ok: r.ok, ...JSON.parse(r.stdout) }; } catch { return { ok: r.ok, stdout: r.stdout.slice(0, 12000), stderr: r.stderr.slice(0, 2000) }; }
+      }
+      if (act === 'fill') {
+        if (!Array.isArray(args.spec) || !args.spec.length) return { ok: false, error: 'spec array is required for fill' };
+        const ext = extname(absFile);
+        const outAbs = jail(args.output || `${absFile.slice(0, absFile.length - ext.length)}_filled${ext}`);
+        if (outAbs === absFile) checkpoint([rel(absFile)], 'formbox_fill');
+        mkdirSync(dirname(outAbs), { recursive: true });
+        const specPath = join(STATE, `_formbox_spec_${Date.now()}.json`);
+        writeJson(specPath, args.spec);
+        try {
+          const r = await run(pyBin, [script, 'fill', absFile, specPath, outAbs], dirname(absFile), 45);
+          const bytes = existsSync(outAbs) ? statSync(outAbs).size : 0;
+          return { ok: r.ok && bytes > 0, action: act, output: rel(outAbs), bytes, stdout: r.stdout.slice(0, 4000), stderr: r.ok ? undefined : r.stderr.slice(0, 2000) };
+        } finally {
+          rmSync(specPath, { force: true });
+        }
+      }
+      if (act === 'replace') {
+        if (!args.old || args.new == null) return { ok: false, error: 'old and new are required for replace' };
+        const ext = extname(absFile);
+        const outAbs = jail(args.output || `${absFile.slice(0, absFile.length - ext.length)}_replaced${ext}`);
+        if (outAbs === absFile) checkpoint([rel(absFile)], 'formbox_replace');
+        mkdirSync(dirname(outAbs), { recursive: true });
+        const r = await run(pyBin, [script, 'replace', absFile, String(args.old), String(args.new), outAbs], dirname(absFile), 30);
+        const bytes = existsSync(outAbs) ? statSync(outAbs).size : 0;
+        return { ok: r.ok && bytes > 0, action: act, output: rel(outAbs), bytes, stdout: r.stdout.slice(0, 4000), stderr: r.ok ? undefined : r.stderr.slice(0, 2000) };
+      }
+      if (act === 'audit') {
+        const outDir = jail(args.output || '.omnibridge/formbox_audit');
+        mkdirSync(outDir, { recursive: true });
+        const r = await run(pyBin, [script, 'audit', absFile, outDir], dirname(absFile), 60);
+        try { return { ok: r.ok, ...JSON.parse(r.stdout) }; } catch { return { ok: r.ok, stdout: r.stdout.slice(0, 4000), stderr: r.stderr.slice(0, 2000) }; }
+      }
+      return { ok: false, error: `unsupported formbox action: ${act}` };
     }
     case 'shortcuts_list': {
       const r = await run('/usr/bin/shortcuts', ['list'], HOME, 15);
