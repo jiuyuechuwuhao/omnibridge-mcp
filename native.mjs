@@ -320,7 +320,7 @@ export const NATIVE_TOOLS = [
   T('cli_registry', 'List installed/allowlisted local CLI tools and their availability.', {}, [], true),
   T('cli_run', 'Run an allowlisted read-only/safe local CLI tool.', { cli: { type: 'string' }, args: { type: 'array' }, cwd: { type: 'string' } }, ['cli']),
   T('fframes_render', 'Render fframes + Bob courseware animation via ~/Tools/fframes-test/res-render.sh (forms: orbit|walk|dollyzoom|axis|lighting|transition, res_mode: draft|formal).', { form: { type: 'string', enum: ['orbit', 'walk', 'dollyzoom', 'axis', 'lighting', 'transition'] }, res_mode: { type: 'string', enum: ['draft', 'formal'] }, output: { type: 'string' }, timeout_sec: { type: 'integer' } }, ['form']),
-  T('desktop_observe', 'Observe and operate desktop app UI via agent-desktop (snapshot, find, click, set-value, list-windows, notifications) with structured @ref elements.', { action: { type: 'string', enum: ['snapshot', 'find', 'click', 'set-value', 'list-windows', 'notifications'] }, app: { type: 'string' }, ref: { type: 'string' }, role: { type: 'string' }, name: { type: 'string' }, value: { type: 'string' }, max_depth: { type: 'integer' } }, ['action']),
+  T('desktop_observe', 'Observe and operate desktop app UI via agent-desktop: snapshot, find, click, type, press, set-value, get, is, wait, screenshot, list-windows, list-apps, focus-window, close-app. Supports window_id (from list-windows) to disambiguate multi-window apps. Note: on Chinese macOS, use localized app names (e.g. 计算器, 访达) or check list-apps/list-windows first.', { action: { type: 'string', enum: ['snapshot', 'find', 'click', 'type', 'press', 'set-value', 'get', 'is', 'wait', 'screenshot', 'list-windows', 'list-apps', 'focus-window', 'close-app'] }, app: { type: 'string' }, window_id: { type: 'string' }, ref: { type: 'string' }, role: { type: 'string' }, name: { type: 'string' }, value: { type: 'string' }, text: { type: 'string' }, key: { type: 'string' }, prop: { type: 'string' }, state: { type: 'string' }, path: { type: 'string' }, ms: { type: 'integer' }, max_depth: { type: 'integer' }, interactive_only: { type: 'boolean' }, compact: { type: 'boolean' }, include_bounds: { type: 'boolean' } }, ['action']),
   T('formbox', 'In-place boxed-form .docx engine (local-office-suite): inspect | fill | replace | audit. Preserves template layout/fonts. Default styles (when omitted, inherits cell template): Template A (FangSong_GB2312 12pt, indent_pt=24, line_pt=18, align=justify). fill spec: [{table, row, col, text|paragraphs, font?, size_pt?, bold?, align?, indent_pt?, line_pt?}].', { action: { type: 'string', enum: ['inspect', 'fill', 'replace', 'audit'] }, file: { type: 'string' }, output: { type: 'string' }, spec: { type: 'array' }, old: { type: 'string' }, new: { type: 'string' } }, ['action', 'file']),
   T('shortcuts_list', 'List macOS Shortcuts via shortcuts list.', {}, [], true),
   T('window_manage', 'Manage macOS app windows via osascript: list, focus, move, resize, tile (left/right/full).', { action: { type: 'string', enum: ['list', 'focus', 'move', 'resize', 'tile'] }, app: { type: 'string' }, x: { type: 'integer' }, y: { type: 'integer' }, width: { type: 'integer' }, height: { type: 'integer' }, side: { type: 'string', enum: ['left', 'right', 'full'] } }, ['action']),
@@ -1080,17 +1080,71 @@ else { target.value = val; JSON.stringify({ ok: true, value_set: val }); }`;
       const act = String(args.action || '');
       let cliArgs = [];
       if (act === 'snapshot') {
-        cliArgs = ['snapshot', ...(args.app ? ['--app', String(args.app)] : []), '--max-depth', String(Math.min(Math.max(Number(args.max_depth) || 4, 1), 10))];
+        cliArgs = [
+          'snapshot',
+          ...(args.window_id ? ['--window-id', String(args.window_id)] : (args.app ? ['--app', String(args.app)] : [])),
+          '--max-depth', String(Math.min(Math.max(Number(args.max_depth) || 4, 1), 10)),
+          ...(args.interactive_only ? ['-i'] : []),
+          ...(args.compact ? ['--compact'] : []),
+          ...(args.include_bounds ? ['--include-bounds'] : []),
+        ];
       } else if (act === 'find') {
-        cliArgs = ['find', ...(args.app ? ['--app', String(args.app)] : []), ...(args.role ? ['--role', String(args.role)] : []), ...(args.name ? ['--name', String(args.name)] : [])];
+        cliArgs = [
+          'find',
+          ...(args.window_id ? ['--window-id', String(args.window_id)] : (args.app ? ['--app', String(args.app)] : [])),
+          ...(args.role ? ['--role', String(args.role)] : []),
+          ...(args.name ? ['--name', String(args.name)] : []),
+        ];
       } else if (act === 'click') {
         if (!args.ref) return { ok: false, error: 'ref is required for click' };
         cliArgs = ['click', String(args.ref)];
+      } else if (act === 'type') {
+        if (!args.ref) return { ok: false, error: 'ref is required for type' };
+        cliArgs = ['type', String(args.ref), String(args.text ?? args.value ?? '')];
+      } else if (act === 'press') {
+        if (!args.key) return { ok: false, error: 'key is required for press' };
+        cliArgs = ['press', ...(args.ref ? [String(args.ref)] : []), String(args.key)];
       } else if (act === 'set-value') {
         if (!args.ref) return { ok: false, error: 'ref is required for set-value' };
         cliArgs = ['set-value', String(args.ref), String(args.value ?? '')];
-      } else if (act === 'list-windows' || act === 'notifications') {
-        cliArgs = [act];
+      } else if (act === 'get') {
+        if (!args.ref || !args.prop) return { ok: false, error: 'ref and prop are required for get' };
+        cliArgs = ['get', String(args.prop), String(args.ref)];
+      } else if (act === 'is') {
+        if (!args.ref || !args.state) return { ok: false, error: 'ref and state are required for is' };
+        cliArgs = ['is', String(args.state), String(args.ref)];
+      } else if (act === 'wait') {
+        const ms = Math.min(Math.max(Number(args.ms) || 500, 50), 15000);
+        await new Promise((res) => setTimeout(res, ms));
+        return { ok: true, action: 'wait', waited_ms: ms };
+      } else if (act === 'screenshot') {
+        const outAbs = jail(args.path || '.omnibridge/desktop_observe_shot.png');
+        mkdirSync(dirname(outAbs), { recursive: true });
+        cliArgs = [
+          'screenshot',
+          ...(args.window_id ? ['--window-id', String(args.window_id)] : (args.app ? ['--app', String(args.app)] : [])),
+          '--output', outAbs,
+        ];
+        const r = await run(bin, cliArgs, HOME, 20);
+        try {
+          const parsed = JSON.parse(r.stdout || r.stderr);
+          if (parsed.ok) return { ...parsed, path: rel(outAbs), bytes: existsSync(outAbs) ? statSync(outAbs).size : 0 };
+          return parsed;
+        } catch {
+          return { ok: r.ok, stdout: r.stdout.slice(0, 4000), stderr: r.stderr.slice(0, 2000) };
+        }
+      } else if (act === 'list-windows') {
+        cliArgs = ['list-windows'];
+      } else if (act === 'list-apps') {
+        const r = await run('/usr/bin/osascript', ['-e', 'tell application "System Events" to get name of every application process whose background only is false'], HOME, 10);
+        const apps = r.stdout.split(',').map((s) => s.trim()).filter(Boolean);
+        return { ok: r.ok, command: 'list-apps', count: apps.length, apps, stderr: r.stderr || undefined };
+      } else if (act === 'focus-window') {
+        if (!args.window_id) return { ok: false, error: 'window_id is required for focus-window' };
+        cliArgs = ['focus-window', '--window-id', String(args.window_id)];
+      } else if (act === 'close-app') {
+        if (!args.app) return { ok: false, error: 'app is required for close-app' };
+        cliArgs = ['close-app', '--app', String(args.app)];
       } else {
         return { ok: false, error: `unsupported desktop_observe action: ${act}` };
       }

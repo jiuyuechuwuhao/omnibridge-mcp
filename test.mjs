@@ -30,7 +30,7 @@ try {
   const healthRes = await fetch('http://127.0.0.1:8793/health');
   const health = await healthRes.json();
   assert.equal(health.ok, true);
-  assert.equal(health.version, '2.10.0');
+  assert.equal(health.version, '2.10.1');
   assert.equal(health.tool_count, 78);
 
   const spec = await call('tools/call', { name: 'workspace_spec', arguments: {} });
@@ -239,6 +239,10 @@ try {
   const doRes = await call('tools/call', { name: 'desktop_observe', arguments: { action: 'snapshot', app: 'Muse', max_depth: 2 } });
   const doData = JSON.parse(doRes.result.content[0].text);
   assert.equal(doData.ok, true, 'desktop_observe snapshot Muse ok');
+  const laRes = await call('tools/call', { name: 'desktop_observe', arguments: { action: 'list-apps' } });
+  assert.equal(JSON.parse(laRes.result.content[0].text).ok, true, 'desktop_observe list-apps ok');
+  const lwRes = await call('tools/call', { name: 'desktop_observe', arguments: { action: 'list-windows' } });
+  assert.equal(JSON.parse(lwRes.result.content[0].text).ok, true, 'desktop_observe list-windows ok');
 
   // v2.7.0 P0-P2 + selftest checks
   const sc = await call('tools/call', { name: 'search_content', arguments: { path: '.agents/mcp/omnibridge', pattern: 'VERSION', max_results: 5 } });
