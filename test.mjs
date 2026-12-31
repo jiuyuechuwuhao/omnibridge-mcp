@@ -30,7 +30,7 @@ try {
   const healthRes = await fetch('http://127.0.0.1:8793/health');
   const health = await healthRes.json();
   assert.equal(health.ok, true);
-  assert.equal(health.version, '2.10.2');
+  assert.equal(health.version, '2.10.3');
   assert.ok(Array.isArray(health.tool_names) && health.tool_names.length === 78, 'health.tool_names includes all 78 tools');
   const toolsEndpoint = await fetch('http://127.0.0.1:8793/tools').then((r) => r.json());
   assert.equal(toolsEndpoint.ok, true);
@@ -450,6 +450,21 @@ try {
   const bData = JSON.parse(rBatch.result.content[0].text);
   assert.equal(bData.count, 2);
   assert.equal(bData.failed, 0);
+
+  // batch_call compatibility: { tool, arguments } and explicit error on missing name/tool
+  const rBatchCompat = await call('tools/call', {
+    name: 'batch_call',
+    arguments: {
+      calls: [
+        { tool: 'shell_exec', arguments: { command: 'echo batch_compat_ok' } },
+        { tool: 'files_list', arguments: { path: '.agents/mcp/omnibridge', depth: 1 } },
+      ],
+    },
+  });
+  assert.equal(rBatchCompat.result.isError, false, 'batch_call {tool, arguments} compat ok');
+  const bCompat = JSON.parse(rBatchCompat.result.content[0].text);
+  assert.equal(bCompat.count, 2);
+  assert.equal(bCompat.failed, 0);
 
   // use_proxy defaults to false
   const rNoProxy = await call('tools/call', { name: 'shell_exec', arguments: { command: 'echo "HP=${http_proxy:-none}"' } });

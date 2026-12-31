@@ -11,7 +11,7 @@ import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 
-const VERSION = '2.10.2';
+const VERSION = '2.10.3';
 const STARTED_AT = Date.now();
 let activeRequests = 0;
 let draining = false;
@@ -182,20 +182,21 @@ const LOCAL_TOOLS = [
   { name: 'gate_report', description: 'Read the highest-round validation.json under a job rework-rounds directory. Read-only gate verdict.',
     inputSchema: { type: 'object', properties: { job_dir: { type: 'string', description: 'Job directory containing rework-rounds/round-N/validation.json' } }, required: ['job_dir'], additionalProperties: false },
     annotations: { title: 'Gate Report', readOnlyHint: true } },
-  { name: 'batch_call', description: 'Execute up to 20 tool calls in a single MCP request (serial by default, or parallel: true) to avoid per-call round-trip latency.',
+  { name: 'batch_call', description: 'Execute up to 20 tool calls in a single MCP request (serial by default, or parallel: true). Example: { calls: [{ name: "shell_exec", arguments: { command: "echo ok" } }, { name: "files_list", arguments: { path: ".", depth: 1 } }] }.',
     inputSchema: {
       type: 'object',
       properties: {
         calls: {
           type: 'array',
-          description: 'Array of { name, arguments } tool calls (max 20; nested batch_call is forbidden).',
+          description: 'Array of { name, arguments } tool calls (also accepts { tool, arguments } or { name, args }; max 20; nested batch_call is forbidden). Example: [{ "name": "shell_exec", "arguments": { "command": "echo ok" } }].',
           items: {
             type: 'object',
             properties: {
               name: { type: 'string' },
+              tool: { type: 'string' },
               arguments: { type: 'object' },
+              args: { type: 'object' },
             },
-            required: ['name'],
           },
         },
         parallel: { type: 'boolean', description: 'Run all calls concurrently via Promise.all.' },
@@ -406,15 +407,27 @@ async function localCall(name, args) {
     if (!calls.length) return { ok: false, error: 'calls array is required and non-empty' };
     if (calls.length > 20) return { ok: false, error: 'batch_call supports at most 20 calls per batch' };
     for (const c of calls) {
-      if (c?.name === 'batch_call') return { ok: false, error: 'nested batch_call is forbidden' };
+      const tn = String(c?.name || c?.tool || '').trim();
+      if (tn === 'batch_call') return { ok: false, error: 'nested batch_call is forbidden' };
     }
     const runOne = async (c, index) => {
       const t0 = Date.now();
+      const toolName = String(c?.name || c?.tool || '').trim();
+      const toolArgs = c?.arguments ?? c?.args ?? {};
+      if (!toolName) {
+        return {
+          index,
+          name: null,
+          ok: false,
+          elapsed_ms: 0,
+          result: { ok: false, error: 'missing tool name in calls item: expected { name, arguments } (or { tool, arguments }), e.g. { "name": "shell_exec", "arguments": { "command": "echo ok" } }' },
+        };
+      }
       try {
-        const res = await dispatchTool(String(c?.name || ''), c?.arguments || {});
-        return { index, name: c?.name, ok: res?.ok !== false, elapsed_ms: Date.now() - t0, result: res };
+        const res = await dispatchTool(toolName, toolArgs);
+        return { index, name: toolName, ok: res?.ok !== false, elapsed_ms: Date.now() - t0, result: res };
       } catch (e) {
-        return { index, name: c?.name, ok: false, elapsed_ms: Date.now() - t0, result: { ok: false, error: String(e?.message || e) } };
+        return { index, name: toolName, ok: false, elapsed_ms: Date.now() - t0, result: { ok: false, error: String(e?.message || e) } };
       }
     };
     let results;
