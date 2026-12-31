@@ -11,7 +11,7 @@ import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 
-const VERSION = '2.10.1';
+const VERSION = '2.10.2';
 const STARTED_AT = Date.now();
 let activeRequests = 0;
 let draining = false;
@@ -511,7 +511,7 @@ async function handle(msg, reply = stdoutReply, client = 'stdio') {
         protocolVersion: params?.protocolVersion || '2025-03-26',
         capabilities: { tools: {} },
         serverInfo: { name: 'omnibridge', version: VERSION },
-        instructions: `OmniBridge native v${VERSION} (${TOOL_COUNT} tools): files/CLI paths are home-relative (obsidian_* are vault-relative under ~/Obsidian); shell_exec supports up to 300s and inherits macOS proxy (use job_submit for >300s tasks); batch_call merges up to 20 calls; feishu_report(chat_id, text) target chat is named per dispatch, never hardcoded.`,
+        instructions: `OmniBridge native v${VERSION} (${TOOL_COUNT} tools): files/CLI paths are home-relative (obsidian_* are vault-relative under ~/Obsidian); shell_exec supports up to 300s (use job_submit for >300s tasks) and use_proxy defaults to false (set true for GitHub/external small requests); batch_call merges up to 20 calls; feishu_report(chat_id, text) target chat is named per dispatch, never hardcoded.`,
       });
     }
     if (method === 'tools/list') {
@@ -561,10 +561,21 @@ if (process.argv.includes('--http')) {
         name: 'omnibridge',
         version: VERSION,
         tool_count: TOOL_COUNT,
+        tool_names: [...NATIVE_NAMES, ...LOCAL_NAMES],
         uptime_sec: Math.round((Date.now() - STARTED_AT) / 1000),
         active_requests: activeRequests,
         draining,
         feishu_queue_len: queueLen,
+      }));
+    }
+
+    if (req.method === 'GET' && route === '/tools') {
+      res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
+      return res.end(JSON.stringify({
+        ok: true,
+        version: VERSION,
+        tool_count: TOOL_COUNT,
+        tools: [...NATIVE_NAMES, ...LOCAL_NAMES],
       }));
     }
 

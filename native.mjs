@@ -51,11 +51,17 @@ function detectMacProxyEnv() {
   } catch {}
   return out;
 }
-export const EXEC_ENV = {
-  ...process.env,
-  ...detectMacProxyEnv(),
-  PATH: [...new Set([...EXTRA_BIN_DIRS, ...(process.env.PATH || '').split(':')].filter(Boolean))].join(':'),
-};
+const BASE_EXEC_ENV = (() => {
+  const env = { ...process.env };
+  for (const k of ['http_proxy', 'https_proxy', 'all_proxy', 'HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY']) delete env[k];
+  env.PATH = [...new Set([...EXTRA_BIN_DIRS, ...(process.env.PATH || '').split(':')].filter(Boolean))].join(':');
+  return env;
+})();
+export const EXEC_ENV = BASE_EXEC_ENV;
+export function getExecEnv(useProxy = false) {
+  if (!useProxy) return BASE_EXEC_ENV;
+  return { ...BASE_EXEC_ENV, ...detectMacProxyEnv() };
+}
 export function resolveBin(name, envKey) {
   if (envKey && process.env[envKey]) return process.env[envKey];
   for (const dir of EXTRA_BIN_DIRS) {
@@ -93,15 +99,16 @@ function run(cmd, args, cwd, timeoutSec = 20) {
       }));
   });
 }
-function shellRun(command, cwd, timeoutSec = 30) {
+function shellRun(command, cwd, timeoutSec = 30, useProxy = false) {
   return new Promise((res) => {
     const t0 = Date.now();
-    execFile('/bin/zsh', ['-lc', command], { cwd, env: EXEC_ENV, timeout: timeoutSec * 1000, maxBuffer: 8 * 1024 * 1024 },
+    execFile('/bin/zsh', ['-lc', command], { cwd, env: getExecEnv(useProxy), timeout: timeoutSec * 1000, maxBuffer: 8 * 1024 * 1024 },
       (err, stdout, stderr) => res({
         ok: !err, exit_code: typeof err?.code === 'number' ? err.code : (err ? 1 : 0),
         elapsed_sec: Math.round((Date.now() - t0) / 10) / 100,
         timeout_sec: timeoutSec,
         timed_out: Boolean(err?.killed),
+        use_proxy: Boolean(useProxy),
         stdout: String(stdout || ''), stderr: String(stderr || ''),
       }));
   });
@@ -228,14 +235,14 @@ try {
   }
 } catch {}
 const procs = new Map();
-function spawnJob(command, cwd, timeoutSec) {
+function spawnJob(command, cwd, timeoutSec, useProxy = false) {
   const id = randomUUID().slice(0, 8);
-  const child = spawn('/bin/zsh', ['-lc', command], { cwd, env: EXEC_ENV });
-  const job = { id, command, cwd, status: 'running', started: new Date().toISOString(), stdout: '', stderr: '', exit_code: null };
+  const child = spawn('/bin/zsh', ['-lc', command], { cwd, env: getExecEnv(useProxy) });
+  const job = { id, command, cwd, use_proxy: Boolean(useProxy), status: 'running', started: new Date().toISOString(), stdout: '', stderr: '', exit_code: null };
   jobs.set(id, job);
   child.stdout.on('data', (d) => { job.stdout += d; });
   child.stderr.on('data', (d) => { job.stderr += d; });
-  const timer = setTimeout(() => { try { child.kill('SIGTERM'); } catch {} job.status = 'timeout'; }, timeoutSec * 1000);
+  const timer = setTimeout(() => { try { child.kill('SIGTERM'); } catch {} job.status = 'timeout'; persistJobs(); }, timeoutSec * 1000);
   child.on('close', (code) => {
     clearTimeout(timer);
     if (job.status === 'running') job.status = code === 0 ? 'done' : 'failed';
@@ -279,15 +286,15 @@ export const NATIVE_TOOLS = [
   T('files_move', 'Move/rename inside home.', { src: { type: 'string' }, dst: { type: 'string' }, overwrite: { type: 'boolean' } }, ['src', 'dst']),
   T('files_delete', 'Delete file/dir, checkpointed for files.', { path: { type: 'string' }, allow_empty_dir: { type: 'boolean' }, recursive: { type: 'boolean' } }, ['path']),
   T('local_http_check', 'Probe a localhost HTTP server.', { port: { type: 'integer' }, path: { type: 'string' }, method: { type: 'string' }, headers: { type: 'object' }, body: {}, timeout_sec: { type: 'integer' } }, ['port']),
-  T('exec_tool', 'Run a short allowlisted tool.', { tool: { type: 'string' }, args: { type: 'array' }, cwd: { type: 'string' }, timeout_sec: { type: 'integer' } }, ['tool']),
-  T('job_submit', 'Submit async long-running job (timeout default 300s, max 1800s). Allowed tools: shell, git, rg, pytest, python_check, npm_test, bun_test, go_test, cargo_check, wt. Example: { tool: "shell", args: ["yt-dlp ..."], timeout_sec: 600, wait_sec: 2 } or pass command="..." directly; poll via job_status(job_id) and view history via job_list().', { tool: { type: 'string' }, args: { type: 'array' }, command: { type: 'string' }, cwd: { type: 'string' }, timeout_sec: { type: 'integer' }, wait_sec: { type: 'number' } }, []),
+  T('exec_tool', 'Run a short allowlisted tool (use_proxy defaults to false; set true for GitHub/external small requests).', { tool: { type: 'string' }, args: { type: 'array' }, cwd: { type: 'string' }, timeout_sec: { type: 'integer' }, use_proxy: { type: 'boolean' } }, ['tool']),
+  T('job_submit', 'Submit async long-running job (timeout default 300s, max 1800s; use_proxy defaults to false). Allowed tools: shell, git, rg, pytest, python_check, npm_test, bun_test, go_test, cargo_check, wt. Example: { tool: "shell", args: ["yt-dlp ..."], timeout_sec: 600, wait_sec: 2 } or pass command="..." directly; poll via job_status(job_id) and view history via job_list().', { tool: { type: 'string' }, args: { type: 'array' }, command: { type: 'string' }, cwd: { type: 'string' }, timeout_sec: { type: 'integer' }, wait_sec: { type: 'number' }, use_proxy: { type: 'boolean' } }, []),
   T('job_status', 'Poll async job.', { job_id: { type: 'string' }, tail_chars: { type: 'integer' }, wait_sec: { type: 'number' } }, ['job_id'], true),
   T('job_list', 'List async jobs.', { limit: { type: 'integer' } }, [], true),
   T('job_cancel', 'Cancel async job.', { job_id: { type: 'string' } }, ['job_id']),
   T('checkpoints_manage', 'List/diff/restore checkpoints.', { action: { type: 'string' }, cp_id: { type: 'string' }, limit: { type: 'integer' } }, ['action']),
   T('memory_manage', 'Persistent local memory.', { action: { type: 'string' }, query: { type: 'string' }, title: { type: 'string' }, content: { type: 'string' }, scope: { type: 'string' }, kind: { type: 'string' }, tags: { type: 'array' }, id: { type: 'string' }, limit: { type: 'integer' } }, ['action']),
   T('collab_board', 'Multi-agent collab board posts.', { action: { type: 'string' }, body: { type: 'string' }, scope: { type: 'string' }, kind: { type: 'string' }, limit: { type: 'integer' } }, ['action']),
-  T('shell_exec', 'Run a shell command in home (timeout_sec default 30, max 300; use job_submit for >300s tasks; inherits macOS system proxy).', { command: { type: 'string' }, cwd: { type: 'string' }, timeout_sec: { type: 'integer' } }, ['command']),
+  T('shell_exec', 'Run a shell command in home (timeout_sec default 30, max 300; use job_submit for >300s tasks; use_proxy defaults to false for direct large downloads, set true to enable macOS proxy).', { command: { type: 'string' }, cwd: { type: 'string' }, timeout_sec: { type: 'integer' }, use_proxy: { type: 'boolean' } }, ['command']),
   T('feishu_search', 'Search Feishu messages via lark-cli (requires search:message scope; if missing scope and chat_id is given, auto-falls back to filtering latest 50 messages in that chat).', { query: { type: 'string' }, chat_id: { type: 'string' } }, ['query'], true),
   T('obsidian_search', 'Search Obsidian vault notes.', { query: { type: 'string' }, max_results: { type: 'integer' } }, ['query'], true),
   T('obsidian_read', 'Read an Obsidian note by vault-relative path, returning content plus bytes, mtime, sha256, and slice metadata.', { path: { type: 'string' }, start_line: { type: 'integer' }, end_line: { type: 'integer' }, line_numbers: { type: 'boolean' } }, ['path'], true),
@@ -599,7 +606,7 @@ else { target.value = val; JSON.stringify({ ok: true, value_set: val }); }`;
     case 'shell_exec': {
       const cwd = jail(args.cwd || '.');
       const timeoutSec = Math.min(Math.max(Number(args.timeout_sec) || 30, 1), 300);
-      const r = await shellRun(String(args.command || ''), cwd, timeoutSec);
+      const r = await shellRun(String(args.command || ''), cwd, timeoutSec, args.use_proxy === true);
       return { ...r, cwd: rel(cwd) };
     }
     case 'exec_tool': {
@@ -607,7 +614,7 @@ else { target.value = val; JSON.stringify({ ok: true, value_set: val }); }`;
       if (args.tool !== 'shell' && !TOOL_CMD[args.tool]) {
         return { ok: false, error: `tool not allowlisted: ${args.tool}`, allowed: ['shell', ...Object.keys(TOOL_CMD)] };
       }
-      return shellRun(toolCommand(args.tool, args.args), cwd, Math.min(Math.max(Number(args.timeout_sec) || 30, 1), 300));
+      return shellRun(toolCommand(args.tool, args.args), cwd, Math.min(Math.max(Number(args.timeout_sec) || 30, 1), 300), args.use_proxy === true);
     }
     case 'job_submit': {
       const cwd = jail(args.cwd || '.');
@@ -617,7 +624,7 @@ else { target.value = val; JSON.stringify({ ok: true, value_set: val }); }`;
         return { ok: false, error: `tool not allowlisted: ${tool}`, allowed: ['shell', ...Object.keys(TOOL_CMD)] };
       }
       const timeoutSec = Math.min(Math.max(Number(args.timeout_sec) || 300, 1), 1800);
-      const job = spawnJob(toolCommand(tool, toolArgs), cwd, timeoutSec);
+      const job = spawnJob(toolCommand(tool, toolArgs), cwd, timeoutSec, args.use_proxy === true);
       if (args.wait_sec) await new Promise((r) => setTimeout(r, Math.min(args.wait_sec, 25) * 1000));
       return jobView(job);
     }

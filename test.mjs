@@ -30,7 +30,11 @@ try {
   const healthRes = await fetch('http://127.0.0.1:8793/health');
   const health = await healthRes.json();
   assert.equal(health.ok, true);
-  assert.equal(health.version, '2.10.1');
+  assert.equal(health.version, '2.10.2');
+  assert.ok(Array.isArray(health.tool_names) && health.tool_names.length === 78, 'health.tool_names includes all 78 tools');
+  const toolsEndpoint = await fetch('http://127.0.0.1:8793/tools').then((r) => r.json());
+  assert.equal(toolsEndpoint.ok, true);
+  assert.equal(toolsEndpoint.tool_count, 78);
   assert.equal(health.tool_count, 78);
 
   const spec = await call('tools/call', { name: 'workspace_spec', arguments: {} });
@@ -446,6 +450,13 @@ try {
   const bData = JSON.parse(rBatch.result.content[0].text);
   assert.equal(bData.count, 2);
   assert.equal(bData.failed, 0);
+
+  // use_proxy defaults to false
+  const rNoProxy = await call('tools/call', { name: 'shell_exec', arguments: { command: 'echo "HP=${http_proxy:-none}"' } });
+  assert.equal(rNoProxy.result.isError, false);
+  const noProxyData = JSON.parse(rNoProxy.result.content[0].text);
+  assert.equal(noProxyData.use_proxy, false);
+  assert.ok(noProxyData.stdout.includes('HP=none'), 'default shell_exec does not inject proxy');
 
   console.log('ALL TESTS PASS', tools.result.tools.length, 'tools');
 } finally {
