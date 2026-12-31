@@ -2,8 +2,8 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.jiuyuechuwuhao/omnibridge-mcp",
   "title": "OmniBridge MCP",
-  "description": "Local Mac hands for cloud AI: 76 tools for files, shell, Obsidian, Feishu, fframes & AX.",
-  "version": "2.8.1",
+  "description": "Local Mac hands for cloud AI: 78 tools for files, shell, Obsidian, Feishu, fframes & AX.",
+  "version": "2.10.3",
   "repository": {
     "url": "https://github.com/jiuyuechuwuhao/omnibridge-mcp",
     "source": "github"

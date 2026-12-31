@@ -1,7 +1,7 @@
 # OmniBridge MCP
 
-[![Version](https://img.shields.io/badge/version-v2.8.1-blue)](https://github.com/jiuyuechuwuhao/omnibridge-mcp/releases/tag/v2.8.1)
-[![Tools](https://img.shields.io/badge/tools-76-brightgreen)](#tools-76)
+[![Version](https://img.shields.io/badge/version-v2.10.3-blue)](https://github.com/jiuyuechuwuhao/omnibridge-mcp/releases/tag/v2.10.3)
+[![Tools](https://img.shields.io/badge/tools-78-brightgreen)](#tools-78)
 [![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Node%20%3E%3D18-lightgrey)](#quick-start)
 [![License](https://img.shields.io/badge/license-MIT-green)](#license)
 
@@ -11,12 +11,12 @@
 
 ## Why OmniBridge MCP?
 
-Cloud agents live on remote servers and cannot touch your local Mac. OmniBridge MCP bridges that gap with a single Node.js (`>= 18`) MCP server exposing **76 self-implemented tools** behind your own Tailscale Funnel (for cloud seats) or `stdio` (for local seats).
+Cloud agents live on remote servers and cannot touch your local Mac. OmniBridge MCP bridges that gap with a single Node.js (`>= 18`) MCP server exposing **78 self-implemented tools** behind your own Tailscale Funnel (for cloud seats) or `stdio` (for local seats).
 
 ### Highlights
 
-- **Three Seats, One MCP Server**: Muse (HTTP + Bearer), AWS Quick (Web OAuth / Desktop `stdio`), and **ChatGPT Web** (Custom MCP + OAuth) share the exact same 76-tool surface.
-- **`fframes_render` Courseware Animation (`v2.8.1`)**: Render `fframes + Bob` 3D/vector animations (`orbit`/`walk`/`dollyzoom`/`axis`/`lighting`/`transition`) in `draft` or `formal` resolution directly from any cloud seat.
+- **Three Seats, One MCP Server**: Muse (HTTP + Bearer), AWS Quick (Web OAuth / Desktop `stdio`), and **ChatGPT Web** (Custom MCP + OAuth) share the exact same 78-tool surface.
+- **`fframes_render` Courseware Animation**: Render `fframes + Bob` 3D/vector animations (`orbit`/`walk`/`dollyzoom`/`axis`/`lighting`/`transition`) in `draft` or `formal` resolution directly from any cloud seat.
 - **Permanent OAuth 2.0 + PKCE (S256)**: Non-expiring, disk-persisted tokens (`~/.omnibridge/oauth_tokens.json`, `chmod 600`) so restarts never force re-authorization. Strict `redirect_uri` allowlist (`chatgpt.com`, `*.chatgpt.com`, `openai.com`, `*.openai.com`, `quick.aws.com`, `*.aws.com`).
 - **macOS Accessibility (AX) Trio**: Zero-dependency `ax_snapshot`, `ax_click`, and `ax_set_value` via `osascript` JXA — operate any app window by element role/title without stealing focus.
 - **Feishu/Lark & WeChat Native**: `feishu_report` (with automatic offline queue), `feishu_read`, `feishu_search` (auto-paginated up to 250 messages), `feishu_cli`, and `web_read` (`mp.weixin.qq.com` dedicated parser + direct proxy bypass).
@@ -37,7 +37,7 @@ flowchart TB
   M -->|HTTPS| T["Tailscale Funnel (/omnibridge)"]
   C -->|HTTPS| T
   Q -->|HTTPS or stdio| T
-  T -->|http://127.0.0.1:8790| O["OmniBridge MCP (v2.8.1 · 76 Tools)"]
+  T -->|http://127.0.0.1:8790| O["OmniBridge MCP (v2.10.3 · 78 Tools)"]
 
   subgraph D["Local Mac Capabilities"]
     direction TB
@@ -109,19 +109,19 @@ node test.mjs
 
 ---
 
-## Tools (76)
+## Tools (78)
 
 Query `tools/list` or `workspace_spec` at runtime for the authoritative list and schemas.
 
 - **Files & Search (15)**: `workspace_spec`, `files_list` (`size` & `mtime`), `files_glob`, `files_search`, `files_search_batch`, `files_outline`, `files_read` (`start_line`/`end_line`/`offset`/`limit`/`symbol`), `files_read_batch`, `files_read_image`, `files_patch` (checkpointed + auto-rollback), `files_write`, `files_move`, `files_delete`, `search_content` (`rg`/`grep`), `search_files` (`fd`/`find`)
-- **Terminal, Jobs, System & Batch (13)**: `shell_exec` (max 300s, inherits macOS proxy), `exec_tool`, `job_submit` (max 1800s), `job_status`, `job_list`, `job_cancel`, `proc_manage`, `process_list`, `port_check`, `local_http_check`, `batch_call` (up to 20 calls/request), `selftest`, `audit_log`
+- **Terminal, Jobs, System & Batch (13)**: `shell_exec` (max 300s, `use_proxy` defaults to `false`), `exec_tool`, `job_submit` (max 1800s), `job_status`, `job_list`, `job_cancel`, `proc_manage`, `process_list`, `port_check`, `local_http_check`, `batch_call` (up to 20 calls/request), `selftest`, `audit_log`
 - **Obsidian (6)**: `obsidian_search`, `obsidian_read` (`bytes`/`mtime`/`sha256`), `obsidian_write`, `obsidian_patch`, `obsidian_audit`, `obsidian_cli`
 - **Feishu & GitHub (8)**: `feishu_report` (with offline queue), `feishu_read`, `feishu_search` (auto-paginated fallback), `feishu_cli`, `gh_cli`, `git_status`, `git_diff`, `git_log`
-- **Office, Docs, PDF & Web (6)**: `office_cli`, `doc_convert` (`pandoc`/`soffice`), `doc_read` (`textutil`/`pdftotext`/`pandoc`), `pdf_tool` (`liteparse`/`pdftotext`/`pdftoppm`/`pdfinfo`/`mutool`), `web_read` (WeChat + Markdown), `browser_verify` (Playwright Chrome + static server + accessibility)
-- **macOS AX, Desktop, Media & Utilities (22)**: `ax_snapshot`, `ax_click`, `ax_set_value`, `desktop_control`, `window_manage`, `screenshot`, `image_convert`, `image_resize`, `ocr_image` (`mac-ocr`/`tesseract`), `media_probe`, `video_frames`, `fframes_render` (`fframes + Bob`), `clipboard_read`, `clipboard_write`, `notify`, `notes_read`, `notes_append`, `shortcuts_list`, `system_status`, `net_diag`, `cli_registry`, `cli_run`
+- **Office, Docs, PDF & Web (7)**: `office_cli`, `formbox`, `doc_convert` (`pandoc`/`soffice`), `doc_read` (`textutil`/`pdftotext`/`pandoc`), `pdf_tool` (`liteparse`/`pdftotext`/`pdftoppm`/`pdfinfo`/`mutool`), `web_read` (WeChat + Markdown), `browser_verify` (Playwright Chrome + static server + accessibility)
+- **macOS AX, Desktop, Media & Utilities (23)**: `ax_snapshot`, `ax_click`, `ax_set_value`, `desktop_observe`, `desktop_control`, `window_manage`, `screenshot`, `image_convert`, `image_resize`, `ocr_image` (`mac-ocr`/`tesseract`), `media_probe`, `video_frames`, `fframes_render` (`fframes + Bob`), `clipboard_read`, `clipboard_write`, `notify`, `notes_read`, `notes_append`, `shortcuts_list`, `system_status`, `net_diag`, `cli_registry`, `cli_run`
 - **State & DSH (6)**: `checkpoints_manage`, `memory_manage`, `collab_board`, `dispatch_registry`, `seal_status`, `gate_report`
 
-*(15 + 13 + 6 + 8 + 6 + 22 + 6 = 76)*
+*(15 + 13 + 6 + 8 + 7 + 23 + 6 = 78)*
 
 ---
 

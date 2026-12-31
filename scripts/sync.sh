@@ -50,3 +50,11 @@ else
 fi
 
 echo "Sync complete: $(git rev-parse --short HEAD)"
+
+echo "[Release Sync Checklist] Verify before finishing:"
+echo "  1. Count & Version: omnibridge.mjs, package.json, test.mjs"
+echo "  2. Tool Descriptions & Schema: native.mjs, omnibridge.mjs"
+echo "  3. README.md: badges, architecture diagram, tool count, tool list"
+echo "  4. Metadata: server.json, glama.json"
+echo "  5. GitHub: repo description, main push, Release notes"
+echo "  6. Cross-repo: agent-bridge references"
